@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <iostream>
+#include <utility>
 
 class TrackedBuffer {
 private:
@@ -13,6 +14,8 @@ public:
               << " | Allocated Heap: " << static_cast<void *>(data_) << " ("
               << size_ << " ints)\n";
   }
+
+  std::size_t size() { return this->size_; }
 
   ~TrackedBuffer() noexcept {
     std::cout << "[Destruct]        Stack obj: " << this
@@ -57,13 +60,49 @@ public:
 
     return *this;
   }
+
+  TrackedBuffer(TrackedBuffer &&other) noexcept
+      : size_(std::exchange(other.size_, 0)),
+        data_(std::exchange(
+            other.data_,
+            nullptr)) // Steals pointer AND sets other.data_ = nullptr
+  {
+    std::cout << "[Move Construct]  Stack obj: " << this
+              << " | Stole Heap:     " << static_cast<void *>(data_) << " from "
+              << &other << " (source is now nullptr)\n";
+  }
+
+  TrackedBuffer &operator=(TrackedBuffer &&other) noexcept {
+    std::cout << "[Move Assign]     Stack obj: " << this << " <= " << &other
+              << "\n";
+
+    if (this == &other) {
+      return *this;
+    }
+
+    // Crucial Step A: Free whatever heap memory THIS object was already holding
+    std::cout << "  -> Freeing old heap target: " << static_cast<void *>(data_)
+              << "\n";
+    delete[] data_;
+
+    // Crucial Step B: Steal 'other's pointer and nullify 'other'
+    size_ = std::exchange(other.size_, 0);
+    data_ = std::exchange(other.data_, nullptr);
+
+    std::cout << "  -> Stole Heap: " << static_cast<void *>(data_) << " from "
+              << &other << "\n";
+    return *this;
+  }
 };
 
 int main() {
   TrackedBuffer a(100);
-  TrackedBuffer b(50);
+  TrackedBuffer b = a;
 
-  TrackedBuffer c{a};
+  TrackedBuffer c = std::move(a);
 
-  b = a;
+  std::cout << a.size() << "\n";
+  std::cout << c.size() << "\n";
+
+  b = std::move(a);
 }
